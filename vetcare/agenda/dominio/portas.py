@@ -17,6 +17,8 @@ class AnimalInfo(Protocol):
     nome: str
     tutor_id: int
     tutor_nome: str
+    tutor_telefone: str
+    tutor_email: str | None
 
 
 class VeterinarioInfo(Protocol):
@@ -39,8 +41,9 @@ class RepositorioDeConsultas(Protocol):
     def do_veterinario(self, veterinario_id: int, inicio: datetime, fim: datetime) -> list[Consulta]: ...
     def do_animal(self, animal_id: int, inicio: datetime, fim: datetime) -> list[Consulta]: ...
     def no_periodo(
-        self, inicio: datetime, fim: datetime, veterinario_id: int | None
+        self, inicio: datetime, fim: datetime, veterinario_id: int | None, status: str | None = None
     ) -> list[Consulta]: ...
+    def contagem_por_status(self, inicio: datetime, fim: datetime) -> dict[str, int]: ...
 
 
 # Abre uma transação que engloba "verificar conflito + gravar".

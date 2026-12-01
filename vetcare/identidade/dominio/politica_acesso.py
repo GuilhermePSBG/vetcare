@@ -20,9 +20,24 @@ PERMISSOES: dict[str, frozenset[Perfil]] = {
     # Equipe Clínica (REQ 06)
     "veterinarios:ler": frozenset({A, R, V}),
     "veterinarios:escrever": frozenset({A}),
-    # Agenda (REQ 07)
+    # Agenda (REQ 07, 08, 09)
     "consultas:ler": frozenset({A, R, V}),
     "consultas:agendar": frozenset({A, R}),
+    "consultas:cancelar": frozenset({A, R}),
+    # Clínico (REQ 10 a 13) - informação clínica só para o veterinário
+    "atendimentos:registrar": frozenset({V}),
+    "prontuario:ler": frozenset({V}),
+    "vacinas:ler": frozenset({A, R, V}),
+    "vacinas:registrar": frozenset({V}),
+    "prescricoes:ler": frozenset({R, V}),  # a recepção imprime a receita para o tutor
+    # Financeiro (REQ 14)
+    "pagamentos:ler": frozenset({A, R}),
+    "pagamentos:registrar": frozenset({A, R}),
+    "pagamentos:estornar": frozenset({A}),
+    # Gerencial (REQ 15)
+    "financeiro:dashboard": frozenset({A}),
+    # Comunicação (REQ 16)
+    "notificacoes:ler": frozenset({A, R}),
     # Auditoria (ADR-008) - acesso restrito ao administrador
     "auditoria:ler": frozenset({A}),
 }

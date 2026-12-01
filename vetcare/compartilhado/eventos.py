@@ -18,9 +18,15 @@ class EventoDeDominio:
     nome: str
     dados: dict[str, Any]
     usuario_id: int | None = None
+    # Chaves de `dados` que não podem ir para a trilha de auditoria (ex.: link com token).
+    sensiveis: frozenset[str] = frozenset()
     ocorrido_em: str = field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")
     )
+
+    def dados_publicos(self) -> dict[str, Any]:
+        """Dados para a trilha de auditoria, com os campos sensíveis mascarados."""
+        return {k: ("***" if k in self.sensiveis else v) for k, v in self.dados.items()}
 
 
 Manipulador = Callable[[EventoDeDominio], None]

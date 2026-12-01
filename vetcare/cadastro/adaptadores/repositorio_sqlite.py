@@ -15,6 +15,8 @@ from vetcare.infraestrutura.banco import BancoDeDados
 
 from ..dominio.entidades import Animal, Especie, Sexo, Tutor, Veterinario
 
+COLUNAS_NOVAS_VETERINARIOS = {"usuario_id": "INTEGER"}
+
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS tutores (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -48,7 +50,8 @@ CREATE TABLE IF NOT EXISTS veterinarios (
     email          TEXT NOT NULL,
     especialidade  TEXT,
     ativo          INTEGER NOT NULL DEFAULT 1,
-    criado_em      TEXT NOT NULL
+    criado_em      TEXT NOT NULL,
+    usuario_id     INTEGER UNIQUE
 );
 """
 
@@ -162,6 +165,17 @@ class RepositorioDeAnimaisSQLite:
         filtro = ("WHERE " + " AND ".join(condicoes)) if condicoes else ""
         return _paginar(self._banco, "SELECT * FROM animais", filtro, args, "nome", paginacao, _animal)
 
+    def contagem_por_especie(self, ate: str | None = None, desde: str | None = None) -> dict[str, int]:
+        filtro, args = [], []
+        if desde:
+            filtro.append("criado_em>=?"); args.append(desde)
+        if ate:
+            filtro.append("criado_em<?"); args.append(ate)
+        where = ("WHERE " + " AND ".join(filtro)) if filtro else ""
+        with self._banco.transacao() as c:
+            linhas = c.execute(f"SELECT especie, COUNT(*) FROM animais {where} GROUP BY especie", args).fetchall()
+        return {l[0]: l[1] for l in linhas}
+
     def excluir(self, id: int) -> None:
         _excluir(self._banco, "animais", id,
                  "Não é possível excluir: o animal possui consultas registradas.")
@@ -171,7 +185,7 @@ class RepositorioDeAnimaisSQLite:
 def _vet(l: sqlite3.Row) -> Veterinario:
     return Veterinario(
         id=l["id"], nome=l["nome"], crmv=l["crmv"], telefone=l["telefone"], email=l["email"],
-        especialidade=l["especialidade"], ativo=bool(l["ativo"]),
+        especialidade=l["especialidade"], ativo=bool(l["ativo"]), usuario_id=l["usuario_id"],
         criado_em=datetime.fromisoformat(l["criado_em"]),
     )
 
@@ -181,23 +195,28 @@ class RepositorioDeVeterinariosSQLite:
         self._banco = banco
 
     def salvar(self, v: Veterinario) -> Veterinario:
-        valores = (v.nome, v.crmv, v.telefone, v.email, v.especialidade, int(v.ativo))
+        valores = (v.nome, v.crmv, v.telefone, v.email, v.especialidade, int(v.ativo), v.usuario_id)
         with self._banco.transacao() as c:
             if v.id is None:
                 v.id = c.execute(
-                    "INSERT INTO veterinarios (nome, crmv, telefone, email, especialidade, ativo, criado_em)"
-                    " VALUES (?,?,?,?,?,?,?)", (*valores, v.criado_em.isoformat()),
+                    "INSERT INTO veterinarios (nome, crmv, telefone, email, especialidade, ativo, usuario_id,"
+                    " criado_em) VALUES (?,?,?,?,?,?,?,?)", (*valores, v.criado_em.isoformat()),
                 ).lastrowid
             else:
                 c.execute(
-                    "UPDATE veterinarios SET nome=?, crmv=?, telefone=?, email=?, especialidade=?, ativo=?"
-                    " WHERE id=?", (*valores, v.id),
+                    "UPDATE veterinarios SET nome=?, crmv=?, telefone=?, email=?, especialidade=?, ativo=?,"
+                    " usuario_id=? WHERE id=?", (*valores, v.id),
                 )
         return v
 
     def obter(self, id: int) -> Veterinario | None:
         with self._banco.transacao() as c:
             l = c.execute("SELECT * FROM veterinarios WHERE id=?", (id,)).fetchone()
+        return _vet(l) if l else None
+
+    def obter_por_usuario(self, usuario_id: int) -> Veterinario | None:
+        with self._banco.transacao() as c:
+            l = c.execute("SELECT * FROM veterinarios WHERE usuario_id=?", (usuario_id,)).fetchone()
         return _vet(l) if l else None
 
     def obter_por_crmv(self, crmv: str) -> Veterinario | None:

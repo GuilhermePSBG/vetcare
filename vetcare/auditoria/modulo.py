@@ -35,7 +35,7 @@ class TrilhaDeAuditoria:
         with self._banco.transacao() as c:
             c.execute(
                 "INSERT INTO auditoria (evento, usuario_id, dados, ocorrido_em) VALUES (?,?,?,?)",
-                (evento.nome, evento.usuario_id, json.dumps(evento.dados, ensure_ascii=False), evento.ocorrido_em),
+                (evento.nome, evento.usuario_id, json.dumps(evento.dados_publicos(), ensure_ascii=False), evento.ocorrido_em),
             )
 
     def listar(self, limite: int = 100) -> list[dict]:

@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
     bloqueado_ate     TEXT,
     criado_em         TEXT NOT NULL
 );
+
 """
 
 

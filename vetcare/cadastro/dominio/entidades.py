@@ -132,6 +132,7 @@ class Veterinario:
     email: str
     especialidade: str | None = None
     ativo: bool = True
+    usuario_id: int | None = None  # conta de acesso do veterinário (ADR-019)
     id: int | None = None
     criado_em: datetime = field(default_factory=_agora)
 
@@ -154,3 +155,9 @@ class Veterinario:
             self.especialidade = texto_opcional(dados.get("especialidade"), "especialidade", 80)
         if "ativo" in dados:
             self.ativo = bool(dados["ativo"])
+        if "usuario_id" in dados:
+            valor = dados.get("usuario_id")
+            try:
+                self.usuario_id = int(valor) if valor not in (None, "", 0, "0") else None
+            except (TypeError, ValueError):
+                raise DadosInvalidos("Usuário de acesso inválido.", {"campo": "usuario_id"})

@@ -101,6 +101,9 @@ class AnimalService(_Base):
     ) -> Pagina[Animal]:
         return self._repo.listar(paginacao, busca, tutor_id)
 
+    def contagem_por_especie(self, ate: str | None = None, desde: str | None = None) -> dict[str, int]:
+        return self._repo.contagem_por_especie(ate, desde)
+
     def _garantir_tutor(self, tutor_id: int) -> None:
         if self._tutores.obter(tutor_id) is None:
             raise DadosInvalidos("Tutor informado não existe.", {"campo": "tutor_id"})
@@ -117,6 +120,7 @@ class VeterinarioService(_Base):
         vet = Veterinario.de_dados(dados)
         if self._repo.obter_por_crmv(vet.crmv):
             raise Conflito("Já existe um veterinário com este CRMV.", {"campo": "crmv"})
+        self._garantir_usuario_livre(vet)
         vet = self._repo.salvar(vet)
         self._publicar("VeterinarioCadastrado", {"veterinario_id": vet.id}, autor)
         return vet
@@ -127,6 +131,7 @@ class VeterinarioService(_Base):
         existente = self._repo.obter_por_crmv(vet.crmv)
         if existente and existente.id != vet.id:
             raise Conflito("Já existe um veterinário com este CRMV.", {"campo": "crmv"})
+        self._garantir_usuario_livre(vet)
         vet = self._repo.salvar(vet)
         self._publicar("VeterinarioAlterado", {"veterinario_id": vet.id, "campos": sorted(dados)}, autor)
         return vet
@@ -141,6 +146,18 @@ class VeterinarioService(_Base):
         if vet is None:
             raise NaoEncontrado("Veterinário não encontrado.")
         return vet
+
+    def do_usuario(self, usuario_id: int) -> Veterinario | None:
+        return self._repo.obter_por_usuario(usuario_id)
+
+    def _garantir_usuario_livre(self, vet: Veterinario) -> None:
+        if vet.usuario_id is None:
+            return
+        outro = self._repo.obter_por_usuario(vet.usuario_id)
+        if outro and outro.id != vet.id:
+            raise Conflito(
+                f"Este usuário já está vinculado a {outro.nome}.", {"campo": "usuario_id"}
+            )
 
     def listar(
         self, paginacao: Paginacao, busca: str | None = None, somente_ativos: bool = False

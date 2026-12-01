@@ -60,6 +60,14 @@ class BancoDeDados:
         for esquema in esquemas:
             conexao.executescript(esquema)
 
+    def garantir_colunas(self, tabela: str, colunas: dict[str, str]) -> None:
+        """Migração simples: acrescenta colunas novas a tabelas de versões anteriores."""
+        conexao = self._conexao()
+        existentes = {l[1] for l in conexao.execute(f"PRAGMA table_info({tabela})")}
+        for nome, definicao in colunas.items():
+            if nome not in existentes:
+                conexao.execute(f"ALTER TABLE {tabela} ADD COLUMN {nome} {definicao}")
+
     def fechar(self) -> None:
         conexao = getattr(self._local, "conexao", None)
         if conexao is not None:

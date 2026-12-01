@@ -14,12 +14,17 @@ import ast
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1] / "vetcare"
-MODULOS = {"identidade", "cadastro", "agenda", "auditoria"}
-# Tabela "Pode depender de" da Etapa 1 (restrita aos módulos já implementados).
+MODULOS = {"identidade", "cadastro", "agenda", "clinico", "financeiro", "gerencial", "comunicacao", "auditoria"}
+# Tabela "Pode depender de" da Etapa 1, com os desvios registrados em ADR.
 PERMITIDO = {
     "identidade": {"compartilhado", "infraestrutura"},
     "cadastro": {"compartilhado", "infraestrutura"},
     "agenda": {"cadastro", "compartilhado", "infraestrutura"},
+    "clinico": {"agenda", "cadastro", "compartilhado", "infraestrutura"},
+    "financeiro": {"clinico", "compartilhado", "infraestrutura"},
+    # ADR-017: além do financeiro, o gerencial lê (somente leitura) agenda e clínico.
+    "gerencial": {"financeiro", "agenda", "clinico", "compartilhado", "infraestrutura"},
+    "comunicacao": {"compartilhado", "infraestrutura"},
     "auditoria": {"compartilhado", "infraestrutura"},
     "compartilhado": set(),
     "infraestrutura": {"compartilhado"},

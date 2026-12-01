@@ -40,6 +40,8 @@ class Requisicao:
 class Resposta:
     status: int
     corpo: Any = None
+    media_type: str | None = None  # ex.: "text/csv; charset=utf-8" (padrão: JSON)
+    nome_arquivo: str | None = None  # força download com este nome
 
 
 Manipulador = Callable[[Requisicao], Resposta]

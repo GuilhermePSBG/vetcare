@@ -26,6 +26,29 @@ class Consulta:
     criado_por: int | None = None
     id: int | None = None
     criado_em: datetime = field(default_factory=lambda: datetime.now().replace(microsecond=0))
+    motivo_cancelamento: str | None = None
+    cancelado_em: datetime | None = None
+    cancelado_por: int | None = None
+
+    def cancelar(self, motivo: str, agora: datetime, usuario_id: int | None) -> None:
+        """REQ 08. Só consultas agendadas podem ser canceladas; o motivo é obrigatório.
+        Uma consulta já atendida (REALIZADA) não pode ser cancelada."""
+        if self.status == StatusConsulta.CANCELADA:
+            raise Conflito("Esta consulta já foi cancelada.")
+        if self.status == StatusConsulta.REALIZADA:
+            raise Conflito("Não é possível cancelar uma consulta que já foi atendida.")
+        self.status = StatusConsulta.CANCELADA
+        self.motivo_cancelamento = motivo
+        self.cancelado_em = agora.replace(microsecond=0)
+        self.cancelado_por = usuario_id
+
+    def marcar_realizada(self, agora: datetime) -> None:
+        """Chamado pelo módulo Clínico quando o atendimento é registrado (REQ 10)."""
+        if self.status != StatusConsulta.AGENDADA:
+            raise Conflito("Só é possível atender uma consulta que está agendada.")
+        if self.inicio.date() > agora.date():
+            raise DadosInvalidos("O atendimento só pode ser registrado a partir do dia da consulta.")
+        self.status = StatusConsulta.REALIZADA
 
     @property
     def fim(self) -> datetime:

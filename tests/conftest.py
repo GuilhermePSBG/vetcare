@@ -102,6 +102,8 @@ def config(tmp_path) -> Configuracao:
         caminho_banco=str(tmp_path / "teste.db"), segredo_token="segredo-de-teste-com-32-bytes-ou-mais!",
         admin_email="admin@teste.com", admin_senha="Admin@123",
         custo_hash_log2=12,  # custo baixo só para os testes rodarem rápido
+        pasta_caixa_saida=str(tmp_path / "caixa"),
+        segundos_ciclo_notificacoes=0,  # sem despachante em segundo plano nos testes
     )
 
 

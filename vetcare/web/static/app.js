@@ -11,6 +11,11 @@ const fmtCPF = (c) => (c && c.length === 11 ? `${c.slice(0, 3)}.${c.slice(3, 6)}
 const fmtTel = (t) => (!t ? "" : t.length === 11 ? `(${t.slice(0, 2)}) ${t.slice(2, 7)}-${t.slice(7)}` : `(${t.slice(0, 2)}) ${t.slice(2, 6)}-${t.slice(6)}`);
 const PERFIS = { ADMINISTRADOR: "Administrador", RECEPCIONISTA: "Recepcionista", VETERINARIO: "Veterinário" };
 const ESPECIES = { CANINA: "Canina", FELINA: "Felina", AVE: "Ave", ROEDOR: "Roedor", REPTIL: "Réptil", OUTRA: "Outra" };
+const reais = (c) => (c == null ? "" : (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
+const dataHoraBR = (iso) => (iso ? `${dataBR(iso)} ${iso.slice(11, 16)}` : "");
+const somarDias = (iso, n) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+const segunda = (iso) => { const d = new Date(`${iso}T12:00:00`); const w = (d.getDay() + 6) % 7; return somarDias(iso, -w); };
+const novaChave = () => (window.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
 
 const armazem = {
   ler(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
@@ -70,6 +75,7 @@ function sair(avisar = true) {
   armazem.gravar("vetcare.token", null);
   $("#tela-app").hidden = true;
   $("#tela-login").hidden = false;
+  mostrarFormLogin("form-login");
   if (avisar) aviso("Sessão encerrada.");
 }
 $("#btn-sair").addEventListener("click", () => sair());
@@ -77,33 +83,51 @@ $("#btn-sair").addEventListener("click", () => sair());
 // ------------------------------------------------------------------ navegação
 const PAGINAS = [
   { rota: "agenda", titulo: "Agenda", permissao: "consultas:ler", render: paginaAgenda, grupo: "Atendimento" },
-  { rota: "tutores", titulo: "Tutores", permissao: "tutores:ler", render: () => paginaCRUD(CRUD.tutores), grupo: "Cadastros" },
-  { rota: "animais", titulo: "Animais", permissao: "animais:ler", render: () => paginaCRUD(CRUD.animais) },
-  { rota: "veterinarios", titulo: "Veterinários", permissao: "veterinarios:ler", render: () => paginaCRUD(CRUD.veterinarios) },
+  { rota: "pacientes", titulo: "Pacientes", permissao: "prontuario:ler", render: () => paginaCRUD({ ...CRUD.animais, titulo: "Pacientes", subtitulo: "Abra o prontuário de qualquer animal." }) },
+  { rota: "notificacoes", titulo: "Notificações", permissao: "notificacoes:ler", render: telaNotificacoes },
+  { rota: "tutores", titulo: "Tutores", permissao: "tutores:escrever", render: () => paginaCRUD(CRUD.tutores), grupo: "Cadastros" },
+  { rota: "animais", titulo: "Animais", permissao: "animais:escrever", render: () => paginaCRUD(CRUD.animais) },
+  { rota: "veterinarios", titulo: "Veterinários", permissao: "veterinarios:escrever", render: () => paginaCRUD(CRUD.veterinarios) },
+  { rota: "pagamentos", titulo: "Pagamentos", permissao: "pagamentos:ler", render: telaPagamentos, grupo: "Financeiro" },
+  { rota: "dashboard", titulo: "Dashboard", permissao: "financeiro:dashboard", render: telaDashboard },
   { rota: "usuarios", titulo: "Usuários", permissao: "usuarios:gerenciar", render: () => paginaCRUD(CRUD.usuarios), grupo: "Administração" },
   { rota: "auditoria", titulo: "Auditoria", permissao: "auditoria:ler", render: paginaAuditoria },
+  // telas abertas a partir de outras (fora do menu)
+  { rota: "atender", titulo: "Registrar atendimento", permissao: "atendimentos:registrar", render: telaAtender, oculta: true },
+  { rota: "prontuario", titulo: "Prontuário", permissao: "prontuario:ler", render: telaProntuario, oculta: true },
+  { rota: "receita", titulo: "Receita", permissao: "prescricoes:ler", render: telaReceita, oculta: true },
 ];
 
 function montarMenu() {
   const nav = $("#menu");
   nav.innerHTML = "";
-  for (const p of PAGINAS.filter((p) => pode(p.permissao))) {
-    if (p.grupo) nav.insertAdjacentHTML("beforeend", `<div class="grupo">${esc(p.grupo)}</div>`);
+  let grupoAtual = null, ultimoMostrado = null;
+  for (const p of PAGINAS) {
+    if (p.grupo) grupoAtual = p.grupo;
+    if (p.oculta || !pode(p.permissao)) continue;
+    if (grupoAtual !== ultimoMostrado) {
+      nav.insertAdjacentHTML("beforeend", `<div class="grupo">${esc(grupoAtual)}</div>`);
+      ultimoMostrado = grupoAtual;
+    }
     nav.insertAdjacentHTML("beforeend", `<a href="#/${p.rota}" data-rota="${p.rota}">${esc(p.titulo)}</a>`);
   }
 }
 
 function navegar() {
   const visiveis = PAGINAS.filter((p) => pode(p.permissao));
-  const rota = location.hash.replace("#/", "") || visiveis[0]?.rota;
-  const pagina = visiveis.find((p) => p.rota === rota) || visiveis[0];
+  const [rota, param] = location.hash.replace("#/", "").split("?")[0].split("/");
+  const pagina = visiveis.find((p) => p.rota === rota) || visiveis.find((p) => !p.oculta);
   if (!pagina) return;
-  document.querySelectorAll("#menu a").forEach((a) => a.classList.toggle("ativo", a.dataset.rota === pagina.rota));
+  const ativo = pagina.oculta ? (pagina.rota === "atender" ? "agenda" : pagina.rota === "receita" ? "" : "pacientes") : pagina.rota;
+  document.querySelectorAll("#menu a").forEach((a) => a.classList.toggle("ativo", a.dataset.rota === ativo));
   $("#titulo-pagina").textContent = `Início / ${pagina.titulo}`;
   $("#conteudo").innerHTML = '<div class="vazio">Carregando…</div>';
-  pagina.render().catch((e) => ($("#conteudo").innerHTML = `<div class="alerta erro">${esc(e.message)}</div>`));
+  window.scrollTo(0, 0);
+  pagina.render(param).catch((e) => ($("#conteudo").innerHTML = `<div class="alerta erro">${esc(e.message)}</div>`));
 }
-window.addEventListener("hashchange", () => sessao.usuario && navegar());
+window.addEventListener("hashchange", () => {
+  if (sessao.usuario) navegar();
+});
 
 async function iniciarApp() {
   if (!sessao.usuario) {
@@ -111,6 +135,10 @@ async function iniciarApp() {
     sessao.usuario = r.usuario;
     sessao.permissoes = r.permissoes;
   }
+  paginaAgenda.estado = null; // filtros da sessão anterior não valem para o novo usuário
+  telaProntuario.aba = null;
+  // veterinário vinculado à conta (para "minha agenda" e para atender)
+  sessao.vet = sessao.usuario.perfil === "VETERINARIO" ? (await api("GET", "/api/veterinarios/meu")).veterinario : null;
   const u = sessao.usuario;
   $("#usuario-nome").textContent = u.nome;
   $("#usuario-perfil").textContent = PERFIS[u.perfil];
@@ -125,6 +153,7 @@ async function iniciarApp() {
 function abrirModal({ titulo, campos, valores = {}, aoSalvar, extra }) {
   const dlg = $("#modal");
   const form = $("#modal-form");
+  dlg.classList.remove("largo");
   const linhas = campos.map((c) => {
     const v = valores[c.nome] ?? c.padrao ?? "";
     const cls = c.inteiro ? "inteiro" : "";
@@ -188,6 +217,7 @@ const CRUD = {
   animais: {
     titulo: "Animais", singular: "animal", recurso: "/api/animais", escrever: "animais:escrever",
     subtitulo: "Pacientes da clínica, sempre vinculados a um tutor.",
+    acoes: [{ rotulo: "Prontuário", permissao: "prontuario:ler", href: (a) => `#/prontuario/${a.id}` }],
     colunas: [["Nome", (a) => `<strong>${esc(a.nome)}</strong>`], ["Espécie / raça", (a) => `${esc(ESPECIES[a.especie])}${a.raca ? " · " + esc(a.raca) : ""}`],
       ["Sexo", (a) => (a.sexo === "M" ? "Macho" : "Fêmea")], ["Nascimento", (a) => dataBR(a.data_nascimento)], ["Tutor", (a) => esc(a.tutor_nome)]],
     campos: async () => {
@@ -206,15 +236,21 @@ const CRUD = {
     titulo: "Veterinários", singular: "veterinário", recurso: "/api/veterinarios", escrever: "veterinarios:escrever",
     subtitulo: "Equipe clínica que atende na agenda.",
     colunas: [["Nome", (v) => `<strong>${esc(v.nome)}</strong>`], ["CRMV", (v) => esc(v.crmv)], ["Especialidade", (v) => esc(v.especialidade)],
-      ["Telefone", (v) => fmtTel(v.telefone)], ["Situação", (v) => (v.ativo ? '<span class="etiqueta">Ativo</span>' : '<span class="etiqueta cinza">Inativo</span>')]],
-    campos: () => [
+      ["Telefone", (v) => fmtTel(v.telefone)], ["Conta de acesso", (v) => (v.usuario_id ? '<span class="etiqueta">Vinculada</span>' : '<span class="sutil">—</span>')],
+      ["Situação", (v) => (v.ativo ? '<span class="etiqueta">Ativo</span>' : '<span class="etiqueta cinza">Inativo</span>')]],
+    campos: async () => {
+      const contas = (await api("GET", "/api/usuarios?tamanho=100")).itens.filter((u) => u.perfil === "VETERINARIO");
+      return [
       { nome: "nome", rotulo: "Nome", obrigatorio: true, inteiro: true },
       { nome: "crmv", rotulo: "CRMV", obrigatorio: true, dica: "CRMV-BA 12345" },
       { nome: "especialidade", rotulo: "Especialidade" },
       { nome: "telefone", rotulo: "Telefone", obrigatorio: true },
       { nome: "email", rotulo: "E-mail", tipo: "email", obrigatorio: true },
+      { nome: "usuario_id", rotulo: "Conta de acesso (perfil Veterinário) — usada para registrar atendimentos", tipo: "select", inteiro: true,
+        opcoes: contas.map((u) => [u.id, `${u.nome} — ${u.email}`]) },
       { nome: "ativo", rotulo: "Ativo (recebe agendamentos)", tipo: "checkbox", padrao: true, inteiro: true },
-    ],
+    ];
+    },
   },
   usuarios: {
     titulo: "Usuários", singular: "usuário", recurso: "/api/usuarios", escrever: "usuarios:gerenciar",
@@ -236,8 +272,11 @@ async function paginaCRUD(cfg, estado = { pagina: 1, busca: "" }) {
   const dados = await api("GET", `${cfg.recurso}?${qs}`);
   const escrever = pode(cfg.escrever);
   const totalPag = Math.max(1, Math.ceil(dados.total / dados.tamanho));
+  const extras = (cfg.acoes || []).filter((a) => pode(a.permissao));
+  const temAcoes = escrever || extras.length;
   const linhas = dados.itens.map((item) => `<tr>${cfg.colunas.map(([, f]) => `<td>${f(item)}</td>`).join("")}
-      ${escrever ? `<td class="acoes"><button class="btn mini" data-editar="${item.id}">Editar</button> <button class="btn mini perigo" data-excluir="${item.id}">Excluir</button></td>` : ""}</tr>`).join("");
+      ${temAcoes ? `<td class="acoes">${extras.map((a) => `<a class="btn mini" href="${a.href(item)}">${esc(a.rotulo)}</a>`).join(" ")}
+        ${escrever ? `<button class="btn mini" data-editar="${item.id}">Editar</button> <button class="btn mini perigo" data-excluir="${item.id}">Excluir</button>` : ""}</td>` : ""}</tr>`).join("");
   $("#conteudo").innerHTML = `
     <div class="cabecalho-pagina">
       <div><h1>${esc(cfg.titulo)}</h1><div class="sutil">${esc(cfg.subtitulo)}</div></div>
@@ -247,7 +286,7 @@ async function paginaCRUD(cfg, estado = { pagina: 1, busca: "" }) {
       </div>
     </div>
     <div class="cartao">
-      ${dados.itens.length ? `<table><thead><tr>${cfg.colunas.map(([t]) => `<th>${esc(t)}</th>`).join("")}${escrever ? "<th></th>" : ""}</tr></thead><tbody>${linhas}</tbody></table>`
+      ${dados.itens.length ? `<table><thead><tr>${cfg.colunas.map(([t]) => `<th>${esc(t)}</th>`).join("")}${temAcoes ? "<th></th>" : ""}</tr></thead><tbody>${linhas}</tbody></table>`
         : `<div class="vazio">Nenhum registro encontrado.</div>`}
       <div class="paginacao"><span class="sutil">${dados.total} registro(s)</span>
         <div class="barra"><button class="btn mini" id="ant" ${estado.pagina <= 1 ? "disabled" : ""}>‹ Anterior</button>
@@ -280,45 +319,7 @@ async function paginaCRUD(cfg, estado = { pagina: 1, busca: "" }) {
   }));
 }
 
-// ------------------------------------------------------------------ Agenda (REQ 07)
-async function paginaAgenda(estado = { data: hojeISO(), vet: "" }) {
-  const qs = new URLSearchParams({ data: estado.data, ...(estado.vet ? { veterinario_id: estado.vet } : {}) });
-  const [consultas, vets] = await Promise.all([api("GET", `/api/consultas?${qs}`), api("GET", "/api/veterinarios?tamanho=100")]);
-  const itens = consultas.itens;
-  const agendar = pode("consultas:agendar");
-  const porVet = {};
-  itens.forEach((c) => (porVet[c.veterinario_nome] = (porVet[c.veterinario_nome] || 0) + 1));
-  $("#conteudo").innerHTML = `
-    <div class="cabecalho-pagina">
-      <div><h1>Agenda</h1><div class="sutil">Consultas agendadas para ${dataBR(estado.data)}.</div></div>
-      <div class="barra">
-        <input type="date" id="data" value="${estado.data}">
-        <select id="vet"><option value="">Todos os veterinários</option>${vets.itens.map((v) => `<option value="${v.id}" ${String(v.id) === estado.vet ? "selected" : ""}>${esc(v.nome)}</option>`).join("")}</select>
-        ${agendar ? '<button class="btn primario" id="btn-nova">+ Nova consulta</button>' : ""}
-      </div>
-    </div>
-    <div class="agenda-grade">
-      <div class="cartao">
-        ${itens.length ? itens.map((c) => `<div class="horario">
-            <span class="hora">${hora(c.inicio)}</span>
-            <div><strong>${esc(c.animal_nome)}</strong><br><span class="sutil pequeno">Tutor: ${esc(c.tutor_nome)}</span></div>
-            <div>${esc(c.veterinario_nome)}<br><span class="sutil pequeno">${esc(c.motivo || "—")}</span></div>
-            <span class="etiqueta ${c.status === "AGENDADA" ? "laranja" : "cinza"}">${c.status === "AGENDADA" ? "Agendada" : esc(c.status)}</span>
-          </div>`).join("") : '<div class="vazio">Nenhuma consulta neste dia.</div>'}
-      </div>
-      <div class="cartao pad resumo-dia">
-        <h2 style="margin-bottom:10px">Resumo do dia</h2>
-        <div><span>Total de consultas</span><strong>${itens.length}</strong></div>
-        ${Object.entries(porVet).map(([n, q]) => `<div><span class="sutil">${esc(n)}</span><span>${q}</span></div>`).join("")}
-        <p class="sutil pequeno" style="margin-top:14px">Visões por semana e por profissional (REQ 09) e cancelamento (REQ 08) entram na etapa final.</p>
-      </div>
-    </div>`;
-  const recarregar = (mud) => paginaAgenda({ ...estado, ...mud });
-  $("#data").onchange = (e) => recarregar({ data: e.target.value || hojeISO() });
-  $("#vet").onchange = (e) => recarregar({ vet: e.target.value });
-  if (agendar) $("#btn-nova").onclick = () => novaConsulta(estado.data, vets.itens.filter((v) => v.ativo), (data) => recarregar({ data }));
-}
-
+// ------------------------------------------------------------------ Nova consulta (REQ 07)
 async function novaConsulta(dataInicial, vets, aoConcluir) {
   const animais = (await api("GET", "/api/animais?tamanho=100")).itens;
   let horarioEscolhido = null;

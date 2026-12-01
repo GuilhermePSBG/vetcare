@@ -1,4 +1,4 @@
-"""AgendamentoService (REQ 07) e consulta de horários livres."""
+"""Agenda: agendar (REQ 07), cancelar (REQ 08) e consultar por dia, semana ou profissional (REQ 09)."""
 from __future__ import annotations
 
 from contextlib import nullcontext
@@ -10,6 +10,7 @@ from vetcare.compartilhado.excecoes import DadosInvalidos, NaoEncontrado
 from vetcare.compartilhado.tipos import (
     UsuarioAutenticado,
     inteiro_positivo,
+    texto_obrigatorio,
     texto_opcional,
     validar_data_hora,
 )
@@ -79,17 +80,7 @@ class AgendamentoService:
             )
             consulta = self._repo.salvar(consulta)
             self._eventos.publicar(
-                EventoDeDominio(
-                    "ConsultaAgendada",
-                    {
-                        "consulta_id": consulta.id,
-                        "animal_id": consulta.animal_id,
-                        "tutor_id": consulta.tutor_id,
-                        "veterinario_id": consulta.veterinario_id,
-                        "inicio": consulta.inicio.isoformat(timespec="minutes"),
-                    },
-                    autor.id if autor else None,
-                )
+                EventoDeDominio("ConsultaAgendada", self._dados_evento(consulta), autor.id if autor else None)
             )
         return consulta
 
@@ -99,10 +90,60 @@ class AgendamentoService:
             raise NaoEncontrado("Consulta não encontrada.")
         return consulta
 
+    def cancelar(self, id: int, dados: dict, autor: UsuarioAutenticado | None) -> Consulta:
+        """REQ 08 - Cancelar Consulta. Libera o horário (o índice único só vale para AGENDADA)
+        e publica ConsultaCancelada, que cancela os lembretes e avisa o tutor."""
+        motivo = texto_obrigatorio(dados.get("motivo"), "motivo", 250)
+        if len(motivo) < 3:
+            raise DadosInvalidos("Descreva o motivo do cancelamento.", {"campo": "motivo"})
+        with self._uow():
+            consulta = self.obter(id)
+            consulta.cancelar(motivo, self._agora(), autor.id if autor else None)
+            self._repo.salvar(consulta)
+            self._eventos.publicar(
+                EventoDeDominio(
+                    "ConsultaCancelada",
+                    {**self._dados_evento(consulta), "motivo": motivo},
+                    autor.id if autor else None,
+                )
+            )
+        return consulta
+
+    def marcar_realizada(self, id: int) -> Consulta:
+        """Usado pelo módulo Clínico (pela interface pública) ao registrar o atendimento."""
+        consulta = self.obter(id)
+        consulta.marcar_realizada(self._agora())
+        return self._repo.salvar(consulta)
+
     def do_dia(self, dia: date, veterinario_id: int | None = None) -> list[Consulta]:
-        """Listagem simples do dia, usada para conferir o agendamento.
-        As visões por semana/profissional (REQ 09) ficam para a etapa final."""
         return self._repo.no_periodo(*_dia(dia), veterinario_id)
+
+    def no_periodo(
+        self, inicio: date, fim: date, veterinario_id: int | None = None, status: str | None = None
+    ) -> list[Consulta]:
+        """REQ 09 - consulta por dia, semana ou profissional (período de até 31 dias)."""
+        if fim < inicio:
+            raise DadosInvalidos("A data final deve ser igual ou posterior à inicial.", {"campo": "fim"})
+        if (fim - inicio).days > 31:
+            raise DadosInvalidos("Consulte no máximo 31 dias por vez.", {"campo": "fim"})
+        return self._repo.no_periodo(_dia(inicio)[0], _dia(fim)[1], veterinario_id, status)
+
+    def _dados_evento(self, c: Consulta) -> dict:
+        """Dados que os consumidores precisam (Comunicação), para não consultarem a Agenda."""
+        animal = self._cadastro.animal(c.animal_id)
+        vet = self._cadastro.veterinario(c.veterinario_id)
+        return {
+            "consulta_id": c.id,
+            "animal_id": c.animal_id,
+            "animal_nome": animal.nome if animal else None,
+            "tutor_id": c.tutor_id,
+            "tutor_nome": animal.tutor_nome if animal else None,
+            "tutor_email": getattr(animal, "tutor_email", None) if animal else None,
+            "tutor_telefone": getattr(animal, "tutor_telefone", None) if animal else None,
+            "veterinario_id": c.veterinario_id,
+            "veterinario_nome": vet.nome if vet else None,
+            "inicio": c.inicio.isoformat(timespec="minutes"),
+        }
 
     def horarios_livres(self, veterinario_id: int, dia: date) -> list[datetime]:
         if self._cadastro.veterinario(veterinario_id) is None:

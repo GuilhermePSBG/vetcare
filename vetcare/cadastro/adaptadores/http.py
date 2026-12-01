@@ -25,7 +25,8 @@ def animal_para_json(a: Animal, tutor: Tutor | None = None) -> dict:
 def vet_para_json(v: Veterinario) -> dict:
     return {
         "id": v.id, "nome": v.nome, "crmv": v.crmv, "telefone": v.telefone, "email": v.email,
-        "especialidade": v.especialidade, "ativo": v.ativo, "criado_em": v.criado_em.isoformat(),
+        "especialidade": v.especialidade, "ativo": v.ativo, "usuario_id": v.usuario_id,
+        "criado_em": v.criado_em.isoformat(),
     }
 
 
@@ -93,6 +94,11 @@ def criar_rotas(
     def alterar_vet(req: Requisicao) -> Resposta:
         return Resposta(200, vet_para_json(veterinarios.alterar(req.id(), req.corpo, req.usuario)))
 
+    def meu_vet(req: Requisicao) -> Resposta:
+        """Veterinário vinculado à conta logada (usado pela agenda e pelo prontuário)."""
+        v = veterinarios.do_usuario(req.usuario.id) if req.usuario else None
+        return Resposta(200, {"veterinario": vet_para_json(v) if v else None})
+
     def excluir_vet(req: Requisicao) -> Resposta:
         veterinarios.excluir(req.id(), req.usuario)
         return Resposta(204)
@@ -110,6 +116,7 @@ def criar_rotas(
         Rota("DELETE", "/api/animais/{id:int}", excluir_animal, "animais:escrever"),
         Rota("GET", "/api/veterinarios", listar_vets, "veterinarios:ler"),
         Rota("POST", "/api/veterinarios", criar_vet, "veterinarios:escrever"),
+        Rota("GET", "/api/veterinarios/meu", meu_vet, "autenticado"),
         Rota("GET", "/api/veterinarios/{id:int}", obter_vet, "veterinarios:ler"),
         Rota("PUT", "/api/veterinarios/{id:int}", alterar_vet, "veterinarios:escrever"),
         Rota("DELETE", "/api/veterinarios/{id:int}", excluir_vet, "veterinarios:escrever"),
